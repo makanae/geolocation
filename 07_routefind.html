@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>コード7：経路検索（Route Find）</title>
+  <style>
+    body { font-family: sans-serif; margin: 16px; color: #102c49; }
+    h1 { font-size: 1.5rem; }
+    #map { height: 500px; max-height: 65vh; width: 100%; }
+    button, select { font: inherit; padding: 8px 12px; margin: 4px 4px 10px 0; }
+    #out { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <nav><a href="index.html">演習一覧に戻る</a></nav>
+  <h1>コード7：経路検索（Route Find）</h1>
+  <p>宮城大学（大和キャンパス）から仙台駅までの経路を検索します。</p>
+  <div id="maps-key-panel"></div>
+  <label for="mode">移動手段：</label>
+  <select id="mode">
+    <option value="DRIVING">自動車</option>
+    <option value="WALKING">徒歩</option>
+  </select>
+  <button id="routeButton" onclick="findRoute()" disabled>経路検索</button>
+  <p id="out" role="status">地図を読み込んでください。</p>
+  <div id="map"></div>
+  <script>
+    let map;
+    let polylines = [];
+
+    // 出発地点（宮城大学）と到着地点（仙台駅）の緯度経度
+    const start = {lat:38.3494026, lng:140.8387236};
+    const end = {lat:38.2601316, lng:140.8802488};
+
+    function initMap() {
+      // 地図を生成
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: {lat:38.305946, lng:140.852922},
+        zoom:13, mapId:"DEMO_MAP_ID"
+      });
+
+      // 出発・到着地点にマーカーを表示
+      new google.maps.marker.AdvancedMarkerElement({
+        map, position:start, title:"出発：宮城大学"
+      });
+      new google.maps.marker.AdvancedMarkerElement({
+        map, position:end, title:"到着：仙台駅"
+      });
+
+      document.getElementById("routeButton").disabled = false;
+      document.getElementById("out").textContent = "経路検索ボタンを押してください。";
+    }
+
+    async function findRoute() {
+      const button = document.getElementById("routeButton");
+      const out = document.getElementById("out");
+      button.disabled = true;
+      out.textContent = "検索中…";
+
+      // 前回の経路を消去
+      polylines.forEach(line => line.setMap(null));
+      polylines = [];
+
+      try {
+        // Routesライブラリを読み込む
+        const { Route } = await google.maps.importLibrary("routes");
+
+        // 経路検索のリクエストを設定
+        const request = {
+          origin: start,
+          destination: end,
+          travelMode: document.getElementById("mode").value,
+          fields: ["path", "distanceMeters", "durationMillis"]
+        };
+
+        // 経路検索を実行
+        const { routes } = await Route.computeRoutes(request);
+        if (!routes || routes.length === 0) {
+          out.textContent = "経路が見つかりませんでした。";
+          return;
+        }
+
+        // 最初の経路を地図に描画
+        const route = routes[0];
+        polylines = route.createPolylines();
+        polylines.forEach(line => line.setMap(map));
+
+        // 経路全体が画面に収まるように調整
+        const bounds = new google.maps.LatLngBounds();
+        bounds.extend(start);
+        bounds.extend(end);
+        route.path.forEach(p => bounds.extend({lat:p.lat, lng:p.lng}));
+        map.fitBounds(bounds);
+
+        // 距離（km）と所要時間（分）を表示
+        const km = Number.isFinite(route.distanceMeters)
+          ? (route.distanceMeters / 1000).toFixed(2) + " km" : "不明";
+        const min = Number.isFinite(route.durationMillis)
+          ? Math.round(route.durationMillis / 60000) + " 分" : "不明";
+        out.textContent = "距離：" + km + " / 所要時間（目安）：" + min;
+      } catch (e) {
+        out.textContent = "経路検索エラー："
+          + (e.code || e.name || "不明") 
+          + "。キーのRoutes利用権限、利用枠、通信を確認してください。";
+        console.error("Route search failed:", e.code || e.name);
+      } finally {
+        button.disabled = false;
+      }
+    }
+  </script>
+  <!-- 00〜06と共通のキー入力・セッション保存 -->
+  <script src="./maps-loader.js"></script>
+</body>
+</html>
